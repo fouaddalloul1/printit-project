@@ -11,6 +11,7 @@ import { PageSpinner } from '@/shop/shared/components/ui/spinner'
 import { useToast } from '@/shop/shared/components/ui/toast'
 import { siteContact } from '@/shop/shared/content/site'
 import { quickAddVariant } from '@/features/products/lib/pricing'
+import { FavoriteButton } from '@/features/favorites/FavoriteButton'
 import { useTranslation } from '@/shared/hooks/useTranslation'
 import { cn } from '@/shop/shared/lib/utils'
 
@@ -124,7 +125,7 @@ function ProductDetails({ id }: { id: string | undefined }) {
                     {tag}
                   </span>
                 )}
-                <h1 className="mt-4 text-3xl leading-tight font-extrabold text-foreground sm:text-4xl">{product.name}</h1>
+                <div className="mt-4 flex items-start justify-between gap-3"><h1 className="text-3xl leading-tight font-extrabold text-foreground sm:text-4xl">{product.name}</h1><FavoriteButton product={product} /></div>
                 <p className="mt-4 text-sm leading-loose text-foreground">{product.description}</p>
               </header>
 

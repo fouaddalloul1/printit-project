@@ -18,6 +18,7 @@ const RegisterPage = lazy(() => import('@/pages/RegisterPage').then((m) => ({ de
 const ServicesShowcasePage = lazy(() => import('@/pages/ServicesShowcasePage').then((m) => ({ default: m.ServicesShowcasePage })))
 const ProductsPage = lazy(() => import('@/pages/ProductsPage').then((m) => ({ default: m.ProductsPage })))
 const ProductDetailsPage = lazy(() => import('@/pages/ProductDetailsPage').then((m) => ({ default: m.ProductDetailsPage })))
+const FavoritesPage = lazy(() => import('@/pages/FavoritesPage').then((m) => ({ default: m.FavoritesPage })))
 const CartPage = lazy(() => import('@/pages/CartPage').then((m) => ({ default: m.CartPage })))
 const CheckoutPage = lazy(() => import('@/pages/CheckoutPage').then((m) => ({ default: m.CheckoutPage })))
 const OrderConfirmationPage = lazy(() => import('@/pages/OrderConfirmationPage').then((m) => ({ default: m.OrderConfirmationPage })))
@@ -62,12 +63,13 @@ export function AppRouter() {
             <Route path="/products/:id" element={<ProductDetailsPage />} />
             <Route path="/cart" element={<CartPage />} />
             <Route element={<ProtectedRoute />}>
+              <Route path="/favorites" element={<FavoritesPage />} />
               <Route path="/checkout" element={<CheckoutPage />} />
               <Route path="/confirmation/:orderId" element={<OrderConfirmationPage />} />
               <Route path="/orders" element={<OrdersPage />} />
               <Route path="/track/:id" element={<TrackingPage />} />
+              <Route path="/quote/:id" element={<QuotePage />} />
             </Route>
-            <Route path="/quote/:id" element={<QuotePage />} />
             {/* Old wizard links now enter the single Figma custom-order flow. */}
             <Route path="/request" element={<Navigate to={ROUTES.customRequest} replace />} />
             <Route path="/request/:step" element={<Navigate to={ROUTES.customRequest} replace />} />

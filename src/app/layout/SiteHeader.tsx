@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
-import { ArrowLeft, LogOut, Menu, ShoppingCart, User, X } from 'lucide-react'
+import { ArrowLeft, ChevronDown, Heart, LogOut, Menu, Package, ShoppingCart, User, X } from 'lucide-react'
 import { ROUTES } from '@/shared/lib/routes'
 import { SERVICES_ROUTES } from '@/features/services/routes'
 import { buttonVariants } from '@/shared/components/ui/buttonVariants'
@@ -21,6 +21,8 @@ import { ThemeToggle } from '@/shared/components/layout/ThemeToggle'
 const linkClass =
   'inline-flex min-h-11 items-center whitespace-nowrap rounded-lg px-2 py-2 text-[13px] transition-colors duration-200 xl:px-3 xl:text-sm'
 
+const accountItem = 'flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-start text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+
 function navLinkClass({ isActive }: { isActive: boolean }) {
   return cn(
     linkClass,
@@ -31,18 +33,34 @@ function navLinkClass({ isActive }: { isActive: boolean }) {
 }
 
 export function SiteHeader() {
-  const { t } = useTranslation()
+  const { t, lang } = useTranslation()
+  const ar = lang === 'ar'
   const user = useAuthStore((state) => state.user)
   const isInitializing = useAuthStore((state) => state.isInitializing)
   const logout = useLogout()
   const cartCount = useCartStore(selectCartCount)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [accountOpen, setAccountOpen] = useState(false)
+  const accountRef = useRef<HTMLDivElement>(null)
+  const accountTrigger = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!accountOpen) return
+    const onPointer = (event: PointerEvent) => {
+      if (!accountRef.current?.contains(event.target as Node)) setAccountOpen(false)
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { setAccountOpen(false); accountTrigger.current?.focus() }
+    }
+    document.addEventListener('pointerdown', onPointer)
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('pointerdown', onPointer); document.removeEventListener('keydown', onKey) }
+  }, [accountOpen])
   const { pathname, hash } = useLocation()
   const onHowItWorks = pathname === ROUTES.home && hash === '#how-it-works'
 
-  const closeMenu = () => setMenuOpen(false)
+  const closeMenu = () => { setMenuOpen(false); setAccountOpen(false) }
 
-  // "طلباتي" and "تتبع الطلب" only make sense for a signed-in customer.
+  // Primary navigation stays in one row; orders live in the account menu.
   const navItems = (
     <>
       <NavLink
@@ -75,11 +93,6 @@ export function SiteHeader() {
         {t.nav.contact}
       </NavLink>
 
-      {user && (
-        <NavLink to={ROUTES.orders} className={navLinkClass} onClick={closeMenu}>
-          {t.nav.orders}
-        </NavLink>
-      )}
     </>
   )
 
@@ -96,27 +109,6 @@ export function SiteHeader() {
       <ArrowLeft className="transition-transform ltr:-scale-x-100 rtl:group-hover:-translate-x-1 ltr:group-hover:translate-x-1" />
     </Link>
   )
-
-  const userBox = user ? (
-    <div className="flex h-11 items-center gap-2 rounded-lg bg-muted ps-2 pe-1.5 xl:ps-3">
-      {/* The name only shows from xl: between 1024 and 1280px only the logout icon is shown */}
-      <span className="hidden max-w-32 truncate whitespace-nowrap text-sm font-bold xl:inline">
-        {user.fullName}
-      </span>
-      <button
-        type="button"
-        onClick={() => {
-          closeMenu()
-          logout()
-        }}
-        aria-label={t.nav.logout}
-        title={`${user.fullName} — ${t.nav.logout}`}
-        className="inline-flex size-11 min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md outline-none transition-colors hover:bg-background focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <LogOut className="size-4 rtl:-scale-x-100" />
-      </button>
-    </div>
-  ) : null
 
   const cartLink = (
     <Link
@@ -135,92 +127,50 @@ export function SiteHeader() {
     </Link>
   )
 
-  const accountLink = user ? (
-    <Link
-      to={ROUTES.account}
-      onClick={closeMenu}
-      aria-label="حسابي"
-      title="حسابي"
-      className="relative inline-flex size-11 items-center justify-center rounded-lg text-foreground outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <User className="size-5" />
-    </Link>
+  const accountItems = (
+    <>
+      <Link to={ROUTES.account} onClick={closeMenu} className={accountItem}><User className="size-4" />{ar ? 'حسابي' : 'My account'}</Link>
+      <Link to={ROUTES.orders} onClick={closeMenu} className={accountItem}><Package className="size-4" />{t.nav.orders}</Link>
+      <Link to={ROUTES.favorites} onClick={closeMenu} className={accountItem}><Heart className="size-4" />{ar ? 'المفضلة' : 'Favorites'}</Link>
+    </>
+  )
+  const logoutButton = <button type="button" className={cn(accountItem, 'w-full text-destructive')} onClick={() => { closeMenu(); void logout().catch(() => undefined) }}><LogOut className="size-4" />{t.nav.logout}</button>
+  const settings = <div className="flex flex-wrap items-center gap-2"><ThemeToggle /><LanguageMenu /></div>
+  const accountMenu = user ? (
+    <div className="relative hidden lg:block" ref={accountRef}>
+      <button ref={accountTrigger} type="button" aria-label={ar ? 'قائمة الحساب' : 'Account menu'} aria-expanded={accountOpen} onClick={() => setAccountOpen((value) => !value)} className="inline-flex h-11 items-center gap-1 rounded-lg px-2 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <User className="size-5" /><ChevronDown className="size-3.5" />
+      </button>
+      {accountOpen && <div className="absolute end-0 top-full z-50 mt-2 w-64 rounded-xl border bg-card p-2 shadow-lg">
+        <p className="truncate px-3 py-2 text-sm font-bold">{user.fullName}</p>
+        <div className="border-t py-1">{accountItems}</div>
+        <div className="border-y p-2">{settings}</div>
+        {logoutButton}
+      </div>}
+    </div>
   ) : null
 
   return (
     <header className="sticky top-0 z-30 border-b bg-card/95 backdrop-blur-sm">
-      {/* Same container width as the rest of the project (no max-w override) */}
-      <Container className="flex h-[72px] items-center gap-3 lg:h-[76px] xl:gap-4">
-        {/* Brand logo */}
-        <Link to={ROUTES.home} aria-label={t.nav.brandAria} onClick={closeMenu} className="inline-flex min-h-11 shrink-0 items-center">
-          <BrandLogo size="sm" animated />
-        </Link>
-
-        {/* Desktop navigation: gap-0 below xl, gap-0.5 from xl */}
+      <Container className="relative flex h-[72px] items-center gap-3 lg:h-[76px] xl:gap-4">
+        <Link to={ROUTES.home} aria-label={t.nav.brandAria} onClick={closeMenu} className="inline-flex min-h-11 shrink-0 items-center"><BrandLogo size="sm" animated /></Link>
         <nav className="hidden items-center lg:flex xl:gap-0.5">{navItems}</nav>
-
-        {/* Actions: pushed to the opposite edge. Order (RTL): theme, language, login, cart */}
-        <div className="ms-auto flex items-center gap-2">
-          <div className="hidden items-center gap-2 lg:flex">
-            <ThemeToggle />
-            {/* Between 1024 and 1280px the language name is hidden (flag + chevron stay).
-                The selector targets only the trigger button's label, not the dropdown items. */}
-            <LanguageMenu className="lg:max-xl:[&>button>span]:hidden" />
-            {isInitializing ? null : (userBox ?? loginButton)}
-          </div>
-
+        <div className="ms-auto flex min-w-0 items-center gap-1 sm:gap-2">
+          {user && <Link to={ROUTES.favorites} onClick={closeMenu} title={ar ? 'المفضلة' : 'Favorites'} aria-label={ar ? 'المفضلة' : 'Favorites'} className="hidden size-11 shrink-0 items-center justify-center rounded-lg hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:inline-flex"><Heart className="size-5" /></Link>}
           {user && <NotificationsBell />}
           {cartLink}
-          {accountLink}
-
-          {/* Mobile menu button */}
-          <button
-            type="button"
-            onClick={() => setMenuOpen((open) => !open)}
-            aria-expanded={menuOpen}
-            aria-label={menuOpen ? t.nav.closeMenu : t.nav.openMenu}
-            className="inline-flex size-11 cursor-pointer items-center justify-center rounded-lg border bg-card outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring lg:hidden"
-          >
-            {menuOpen ? <X className="size-5" /> : <Menu className="size-5" />}
-          </button>
+          {isInitializing ? null : user ? accountMenu : <div className="hidden items-center gap-2 lg:flex">{settings}{loginButton}</div>}
+          <button type="button" onClick={() => setMenuOpen((open) => !open)} aria-expanded={menuOpen} aria-label={menuOpen ? t.nav.closeMenu : t.nav.openMenu} className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg border bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden">{menuOpen ? <X className="size-5" /> : <Menu className="size-5" />}</button>
         </div>
       </Container>
-
-      {/* Mobile navigation */}
-      {menuOpen && (
-        <div className="border-t bg-card lg:hidden">
-          <Container className="space-y-4 py-4">
-            <nav className="flex flex-col">{navItems}</nav>
-
-            <div className="flex flex-wrap items-center gap-3 border-t pt-4">
-              <ThemeToggle />
-              <LanguageMenu />
-            </div>
-
-            <div className="flex">
-              {isInitializing ? null : user ? (
-                <div className="flex w-full items-center justify-between gap-3">
-                  <span className="truncate text-sm font-semibold">
-                    {t.nav.welcome} {user.fullName}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      closeMenu()
-                      logout()
-                    }}
-                    className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'min-h-11 px-4')}
-                  >
-                    {t.nav.logout}
-                  </button>
-                </div>
-              ) : (
-                <div className="w-full [&>a]:w-full">{loginButton}</div>
-              )}
-            </div>
-          </Container>
-        </div>
-      )}
+      {menuOpen && <div className="max-h-[70dvh] overflow-y-auto border-t bg-card lg:hidden">
+        <Container className="space-y-3 py-3">
+          <nav className="flex flex-col">{navItems}</nav>
+          {user && <div className="border-t pt-2"><p className="truncate px-3 py-2 text-sm font-bold">{user.fullName}</p>{accountItems}</div>}
+          <div className="border-t pt-3">{settings}</div>
+          {isInitializing ? null : user ? logoutButton : loginButton}
+        </Container>
+      </div>}
     </header>
   )
 }

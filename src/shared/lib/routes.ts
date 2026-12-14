@@ -5,6 +5,7 @@ export const ROUTES = {
   library: '/products',
   customRequest: '/services/new',
   cart: '/cart',
+  favorites: '/favorites',
   orders: '/orders',
   about: '/about',
   contact: '/contact',

@@ -9,6 +9,7 @@ import type { Product } from '@/shop/shared/types'
 import { useTranslation } from '@/shared/hooks/useTranslation'
 import { formatLs } from '../lib/format'
 import { quickAddVariant } from '../lib/pricing'
+import { FavoriteButton } from '@/features/favorites/FavoriteButton'
 import { PartArtwork } from '@/features/products/components/PartArtwork'
 
 /**
@@ -78,6 +79,7 @@ export function PartCard({ part }: { part: Product }) {
           )}
         </Link>
 
+        <FavoriteButton product={part} className="absolute end-3 top-3 z-10 bg-card shadow-sm" />
         {part.tag && (
           <span className="pointer-events-none absolute start-3 top-3 bg-card px-2.5 py-1 text-xs leading-none font-medium text-foreground">
             {part.tag}
