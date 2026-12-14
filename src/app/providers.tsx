@@ -1,3 +1,4 @@
+import { useRealtimeSession } from '@/features/realtime/session'
 import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter } from 'react-router'
@@ -22,13 +23,19 @@ const queryClient = new QueryClient({
 
 // Signing out (or switching account) must not leave the previous customer's data cached.
 useAuthStore.subscribe((state, previous) => {
-  if (previous.user && previous.user.id !== state.user?.id) queryClient.removeQueries()
+  if (previous.user && (previous.user.id !== state.user?.id || previous.user.role !== state.user?.role || !state.user?.isVerified)) queryClient.clear()
 })
+
+function RealtimeSession() {
+  useRealtimeSession()
+  return null
+}
 
 export function AppProviders({ children }: { children: ReactNode }) {
   useSessionRestore()
   return (
     <QueryClientProvider client={queryClient}>
+      <RealtimeSession />
       <BrowserRouter>{children}</BrowserRouter>
     </QueryClientProvider>
   )

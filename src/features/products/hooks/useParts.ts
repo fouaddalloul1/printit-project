@@ -9,12 +9,13 @@ import { PARTS_PAGE_SIZE } from '@/features/products/lib/paginate'
 export function useParts(filters: PartFilters = {}) {
   const search = useDebounce(filters.search ?? '', 300)
   const kinds = filters.kinds ?? []
+  const categoryId = filters.categoryId
   const page = filters.page ?? 1
   const limit = filters.limit ?? PARTS_PAGE_SIZE
 
   return useQuery({
-    queryKey: productKeys.list({ search, kinds: kinds.join(','), page, limit }),
-    queryFn: () => productsApi.listPartsPage({ search, kinds, page, limit }),
+    queryKey: productKeys.list({ search, kinds: kinds.join(','), categoryId, page, limit }),
+    queryFn: () => productsApi.listPartsPage({ search, kinds, categoryId, page, limit }),
     // Keep the previous page on screen while the next one loads: no flicker, no empty grid.
     placeholderData: (previous) => previous,
     staleTime: 60_000,

@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { listCategories } from '@/features/products/api/products.live'
 import { useSearchParams } from 'react-router'
 import { PackageSearch } from 'lucide-react'
 import { env } from '@/shared/lib/env'
@@ -25,13 +27,23 @@ export function ProductsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const kindParam = searchParams.get('kind')
   const kind: PartKind | '' = PART_KINDS.some((item) => item.value === kindParam) ? (kindParam as PartKind) : ''
+  const categories = useQuery({ queryKey: ['catalog-categories'], queryFn: listCategories, enabled: !env.useMockApi, staleTime: 60_000 })
+  const categoryId = !env.useMockApi ? searchParams.get('categoryId') ?? '' : ''
+  const categoryOptions = env.useMockApi ? PART_KINDS : [
+    ...(kind && !categoryId ? PART_KINDS.filter((item) => item.value === kind) : []),
+    ...(categories.data ?? []).map((item) => ({ value: item.id, label: item.name ?? item.slug ?? item.id })),
+  ]
   // The page number lives in the URL too: refresh, back button and shared links keep the place.
   const page = Math.max(1, Number.parseInt(searchParams.get('page') ?? '1', 10) || 1)
-  const updateParams = (next: { kind?: PartKind | ''; page?: number }) => {
+  const updateParams = (next: { kind?: string; categoryId?: string; page?: number }) => {
     const params = new URLSearchParams(searchParams)
     if (next.kind !== undefined) {
       if (next.kind) params.set('kind', next.kind)
       else params.delete('kind')
+    }
+    if (next.categoryId !== undefined) {
+      if (next.categoryId) params.set('categoryId', next.categoryId)
+      else params.delete('categoryId')
     }
     if (next.page !== undefined) {
       if (next.page > 1) params.set('page', String(next.page))
@@ -39,7 +51,7 @@ export function ProductsPage() {
     }
     setSearchParams(params, { replace: true })
   }
-  const setKind = (value: PartKind | '') => updateParams({ kind: value, page: 1 })
+  const setKind = (value: string) => updateParams(env.useMockApi ? { kind: value, page: 1 } : { kind: '', categoryId: value, page: 1 })
   const setPage = (value: number) => {
     updateParams({ page: value })
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -48,7 +60,8 @@ export function ProductsPage() {
 
   const { data, isLoading, isError, error, refetch, isPlaceholderData } = useParts({
     search,
-    kinds: kind ? [kind] : [],
+    kinds: kind && !categoryId ? [kind] : [],
+    categoryId: categoryId || undefined,
     page,
     limit: PARTS_PAGE_SIZE,
   })
@@ -95,12 +108,15 @@ export function ProductsPage() {
               setSearch(value)
               if (page !== 1) updateParams({ page: 1 })
             }}
-            kind={kind}
+            kind={categoryId || kind}
+            categories={categoryOptions}
             onKindChange={setKind}
             sort={sort}
             onSortChange={setSort}
           />
         </div>
+
+        {categories.isError && <p role="alert" className="mt-3 text-sm text-destructive">تعذر تحميل التصنيفات. <button className="underline" onClick={() => void categories.refetch()}>إعادة المحاولة</button></p>}
 
         <p className="mt-8 text-xs font-medium text-foreground" aria-live="polite">
           {isLoading ? '…' : partsCountLabel(total)}

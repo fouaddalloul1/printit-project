@@ -30,10 +30,11 @@ const liveProductsApiWithFallback = {
   listPartsPage: async (filters: PartFilters): Promise<PartsPage> => {
     try {
       const result = await liveProductsApi.listPartsPage(filters)
-      const isFiltered = Boolean(filters.search?.trim()) || (filters.kinds?.length ?? 0) > 0
+      const isFiltered = Boolean(filters.search?.trim()) || (filters.kinds?.length ?? 0) > 0 || Boolean(filters.categoryId)
       if (result.total === 0 && !isFiltered) return paginate(getFallbackParts(filters), filters.page, filters.limit)
       return result
-    } catch {
+    } catch (error) {
+      if (filters.categoryId) throw error
       return paginate(getFallbackParts(filters), filters.page, filters.limit)
     }
   },
