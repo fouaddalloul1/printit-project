@@ -1,26 +1,39 @@
-# Notifications integration
+# Notifications integration — expanded v1.4 contract
 
-The navbar notification bell uses the existing authenticated `apiClient`.
+The existing bell uses the authenticated `apiClient`, session cookie and session-bound CSRF. The bell uses REST for inbox data and accepts refresh signals from the optional Socket.IO connection.
 
-## Endpoints
+## Release switch (consistent scope)
 
-- `GET /api/v1/notifications?page=1&limit=20`
-- `GET /api/v1/notifications/unread-count`
-- `PATCH /api/v1/notifications/:id/read`
-- `PATCH /api/v1/notifications/read-all`
+- Default / hosted release before backend migration: leave `VITE_NOTIFICATION_SCOPE` unset (or `legacy`). All four operations omit `scope`.
+- Confirmed expanded local backend: set `VITE_NOTIFICATION_SCOPE=all` in `.env.local`, restart Vite. All four operations append `scope=all`; no independent per-endpoint fallback.
+- After hosted migration and all four endpoints are verified, set `VITE_NOTIFICATION_SCOPE=all` in the relevant frontend build environment and rebuild. This is a public build setting, not a credential. Rollback by unsetting it and rebuilding. A rejected request in all mode surfaces an error instead of silently switching the inbox scope.
 
-PATCH requests intentionally send no body. The shared Axios client attaches the
-session cookie and fetches/attaches the session-bound `X-CSRF-Token` automatically.
+| Method | Path (expanded mode) |
+|---|---|
+| GET | `/api/v1/notifications?page=1&limit=20&scope=all` |
+| GET | `/api/v1/notifications/unread-count?scope=all` |
+| PATCH | `/api/v1/notifications/:id/read?scope=all` |
+| PATCH | `/api/v1/notifications/read-all?scope=all` |
 
-The notification list and unread count poll every 45 seconds while a user is signed
-in. Polling stops when the component is disabled/unmounted or the browser tab is in
-the background. Signing out clears the React Query cache through the existing auth
-provider subscription.
+PATCH requests have no body. Never supply user id to the backend; the session defines the recipient. The frontend cache is keyed by user, scope and page. Existing logout cache cleanup is retained, read queries accept cancellation, and notification mutations are guarded and cancelled on account changes. Mock data is isolated by account and is opt-in only.
 
-Mock notifications are used only when `VITE_USE_MOCK_API=true` (local demo). Production uses `VITE_USE_MOCK_API=false` and `VITE_API_URL=/api/v1`. Netlify and
-Vercel route `/api/*` and `/media/*` through the existing Render backend proxy rules.
+The expanded schema defines 14 types; the three extra ids can be absent on legacy responses and all four relationship ids may be null in expanded responses. REQUEST_* and QUOTE_* navigate to `/quote/:customRequestId` (quote API still uses actual `quoteId` from request). ORDER_* and PAYMENT_* navigate to `/track/:orderId`; paymentAttemptId is retained but no attempt-specific route is invented. Unknown types render generically; malformed known targets fall back to `/orders`. Existing Arabic server text remains unchanged. Pagination exposes older inbox pages; unread count uses server-wide scoped count, not the current page. Clicking a notification refreshes the relevant existing detail queries.
 
-The backend must implement the agreed response contract and set its session cookie
-for the proxied HTTPS origin. Until the four notification endpoints exist on the
-backend, the notification panel will display the API error state rather than silently
-showing fake production notifications.
+## Local HTTP configuration
+
+Use the actual backend listening address (3003 is an example):
+
+```dotenv
+VITE_API_URL=/api/v1
+VITE_USE_MOCK_API=false
+VITE_PROXY_TARGET=http://localhost:3003
+VITE_NOTIFICATION_SCOPE=all
+```
+
+Customer Vite already proxies `/api` and `/media` on localhost:3002. The Dashboard has analogous configuration on localhost:3001. Existing remote default, Netlify, and Vercel rules remain unchanged. No hardcoded tunnel from OpenAPI is selected automatically. Do not change session/CSRF policy or use JWT. Backend must use its supported local-development cookie settings for HTTP, or provide HTTPS. Use separate browser profiles (or normal + private window) for Customer and Admin: cookies are not isolated by port when both use localhost and the same `sid` name.
+
+## Socket.IO and polling
+
+With `VITE_REALTIME_ENABLED=true`, the Customer app opens one Socket.IO connection for the verified session. Connect, reconnect, and `notifications.changed` invalidate the REST inbox and unread count. Active foreground queries poll every 45 seconds without the socket and every 120 seconds while connected. Window focus also triggers a refresh.
+
+The development proxy uses `changeOrigin: false` and `ws: true` for `/socket.io`. See [realtime integration](REALTIME_INTEGRATION.md) for session and transport checks. The backend owns stored notifications and email delivery.
