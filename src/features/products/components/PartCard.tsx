@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { ImageWithFallback } from '@/shop/shared/components/ui/image-with-fallback'
 import { ArrowLeft, Check, Package, ShoppingBag } from 'lucide-react'
 import { useCartStore } from '@/features/cart/store/cart.store'
 import { useToast } from '@/shop/shared/components/ui/toast'
 import { cn } from '@/shop/shared/lib/utils'
 import type { Product } from '@/shop/shared/types'
+import { useTranslation } from '@/shared/hooks/useTranslation'
+import { formatLs } from '../lib/format'
+import { quickAddVariant } from '../lib/pricing'
 import { PartArtwork } from '@/features/products/components/PartArtwork'
 
 /**
@@ -15,6 +18,11 @@ import { PartArtwork } from '@/features/products/components/PartArtwork'
  */
 export function PartCard({ part }: { part: Product }) {
   const href = `/products/${part.id}`
+  const navigate = useNavigate()
+  const { lang } = useTranslation()
+  const ar = lang === 'ar'
+  const quickVariant = quickAddVariant(part)
+  const needsSelection = part.variants !== undefined && !quickVariant
   const add = useCartStore((state) => state.add)
   const { toast } = useToast()
   const [added, setAdded] = useState(false)
@@ -28,9 +36,9 @@ export function PartCard({ part }: { part: Product }) {
       return
     }
     // Real catalog: the cart line is the variant the server will sell (id + price).
-    const variant = part.variants?.find((item) => item.stock > 0)
-    if (part.variants && !variant) {
-      toast({ title: 'غير متوفر حالياً', description: part.name, variant: 'error' })
+    const variant = quickVariant
+    if (needsSelection) {
+      navigate(href)
       return
     }
     const color = variant?.color ?? part.colors?.[0]
@@ -39,7 +47,7 @@ export function PartCard({ part }: { part: Product }) {
       variantId: variant?.id ?? (color ? `${part.id}-${color}` : part.id),
       name: part.name,
       price: variant?.price ?? part.price,
-      subtitle: [color, part.material, part.subtitle].filter(Boolean).join(' · '),
+      subtitle: [color, variant?.material ?? part.material, !variant && part.subtitle].filter(Boolean).join(' · '),
       image: part.image,
     })
     toast({ title: 'أُضيفت إلى السلة', description: part.name })
@@ -79,7 +87,7 @@ export function PartCard({ part }: { part: Product }) {
         <button
           type="button"
           onClick={addToCart}
-          aria-label={`أضف ${part.name} إلى السلة`}
+          aria-label={needsSelection ? (ar ? `تفاصيل ${part.name}` : `View ${part.name}`) : (ar ? `أضف ${part.name} إلى السلة` : `Add ${part.name} to cart`)}
           className={cn(
             'group/add absolute end-3 bottom-3 z-10 inline-flex h-9 min-w-9 items-center justify-center overflow-hidden rounded-full px-2.5 shadow-sm',
             'transition-[background-color,color,transform] duration-300 ease-out',
@@ -97,7 +105,7 @@ export function PartCard({ part }: { part: Product }) {
                 : 'max-w-0 opacity-0 group-hover:me-2 group-hover:max-w-32 group-hover:opacity-100 group-focus-visible/add:me-2 group-focus-visible/add:max-w-32 group-focus-visible/add:opacity-100',
             )}
           >
-            {added ? 'تمت الإضافة' : 'أضف إلى السلة'}
+            {added ? (ar ? 'تمت الإضافة' : 'Added') : needsSelection ? (ar ? 'التفاصيل' : 'Details') : (ar ? 'أضف إلى السلة' : 'Add to cart')}
           </span>
 
           {added ? (
@@ -117,7 +125,11 @@ export function PartCard({ part }: { part: Product }) {
           {part.name}
         </Link>
       </h3>
-      {part.priceNote && <p className="mt-2 text-xs text-muted-foreground">{part.priceNote}</p>}
+      {part.startingPrice !== undefined && !part.isFallback ? (
+        <p className="mt-2 text-sm font-bold text-foreground">
+          {part.startingPrice === null ? (ar ? 'غير متوفر حالياً' : 'Currently unavailable') : `${ar ? 'يبدأ من' : 'From'} ${formatLs(part.startingPrice, lang)}`}
+        </p>
+      ) : part.priceNote && <p className="mt-2 text-xs text-muted-foreground">{part.priceNote}</p>}
     </article>
   )
 }

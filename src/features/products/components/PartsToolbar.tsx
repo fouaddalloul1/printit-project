@@ -1,6 +1,5 @@
 import { ChevronDown, Search } from 'lucide-react'
 import { cn } from '@/shop/shared/lib/utils'
-import type { PartKind } from '@/shop/shared/types'
 import { PART_KINDS, PART_SORTS, type PartSort } from '@/features/products/config/partFilters'
 
 const fieldClass =
@@ -36,13 +35,15 @@ export function PartsToolbar({
   onSearchChange,
   kind,
   onKindChange,
+  categories = PART_KINDS,
   sort,
   onSortChange,
 }: {
   search: string
   onSearchChange: (value: string) => void
-  kind: PartKind | ''
-  onKindChange: (value: PartKind | '') => void
+  kind: string
+  onKindChange: (value: string) => void
+  categories?: { value: string; label: string }[]
   sort: PartSort
   onSortChange: (value: PartSort) => void
 }) {
@@ -63,11 +64,11 @@ export function PartsToolbar({
       <SelectBox
         label="التصنيف"
         value={kind}
-        onChange={(value) => onKindChange(value as PartKind | '')}
+        onChange={onKindChange}
         className="sm:w-32"
       >
         <option value="">الكل</option>
-        {PART_KINDS.map((item) => (
+        {categories.map((item) => (
           <option key={item.value} value={item.value}>
             {item.label}
           </option>

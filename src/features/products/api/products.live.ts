@@ -9,6 +9,7 @@ import type {
   Product,
   ProductVariant,
 } from '@/shop/shared/types'
+import { parsePrice } from '@/features/products/lib/pricing'
 import { PARTS_PAGE_SIZE } from '@/features/products/lib/paginate'
 
 /**
@@ -21,7 +22,7 @@ import { PARTS_PAGE_SIZE } from '@/features/products/lib/paginate'
  * Field names follow swagger.yaml (Product.title, ProductVariant.price, ProductImage.url).
  */
 
-interface ApiCategory {
+export interface ApiCategory {
   id: string
   name?: string
   slug?: string
@@ -49,7 +50,8 @@ interface ApiVariant {
   isAvailable?: boolean | null
 }
 
-interface ApiProduct {
+export interface ApiProduct {
+  startingPrice?: string | number | null
   id: string
   /** Product name in the backend contract (swagger: Product.title). */
   title: string
@@ -70,19 +72,19 @@ const LIST_TIMEOUT_MS = 12_000
 
 /* ------------------------------------------------------------------ categories */
 
-let categoriesCache: Promise<ApiCategory[]> | null = null
+let cachedCategories: { data: ApiCategory[]; expiresAt: number } | undefined
+let pendingCategories: Promise<ApiCategory[]> | undefined
 
-function listCategories(): Promise<ApiCategory[]> {
-  if (categoriesCache) return categoriesCache
-  const request = apiClient
-    .get<ApiList<ApiCategory> | ApiCategory[]>('/categories')
-    .then(({ data }) => (Array.isArray(data) ? data : (data.data ?? [])))
-    .catch((): ApiCategory[] => {
-      categoriesCache = null // do not cache a failure
-      return []
+export async function listCategories(): Promise<ApiCategory[]> {
+  if (cachedCategories && cachedCategories.expiresAt > Date.now()) return cachedCategories.data
+  pendingCategories ??= apiClient.get<ApiList<ApiCategory> | ApiCategory[]>('/categories')
+    .then(({ data }) => {
+      const categories = Array.isArray(data) ? data : (data.data ?? [])
+      cachedCategories = { data: categories, expiresAt: Date.now() + 60_000 }
+      return categories
     })
-  categoriesCache = request
-  return request
+    .finally(() => { pendingCategories = undefined })
+  return pendingCategories
 }
 
 /** Keywords that tie a backend category name to the library's four filter chips. */
@@ -105,11 +107,6 @@ function kindOf(categoryName: string | undefined): PartKind | undefined {
 
 const MATERIALS: PartMaterial[] = ['PETG', 'PLA', 'ABS']
 
-const toNumber = (value: string | number | null | undefined) => {
-  const parsed = Number(value)
-  return Number.isFinite(parsed) ? parsed : 0
-}
-
 /** Public image URL. `key` may contain slashes: encode each segment, not the separators. */
 export function mediaUrl(image: ApiImage | undefined): string | undefined {
   if (!image) return undefined
@@ -130,27 +127,27 @@ function orderableVariants(product: ApiProduct): ProductVariant[] {
       (variant) =>
         variant.isActive !== false && (variant.fulfillmentMode ?? 'IN_STOCK') === 'IN_STOCK',
     )
-    .map((variant) => ({
-      id: variant.id,
-      color: variant.color ?? undefined,
-      material: variant.material ?? undefined,
-      price: toNumber(variant.price ?? variant.unitPrice),
-      // isAvailable is the server's verdict: never offer a variant it says cannot be sold.
-      stock: variant.isAvailable === false ? 0 : (variant.stockQuantity ?? 0),
-    }))
+    .flatMap((variant) => {
+      const price = parsePrice(variant.price ?? variant.unitPrice)
+      if (price === null) return []
+      return [{
+        id: variant.id,
+        color: variant.color ?? undefined,
+        material: variant.material ?? undefined,
+        price,
+        stock: variant.isAvailable === false ? 0 : (variant.stockQuantity ?? 0),
+      }]
+    })
 }
 
 export function mapProduct(product: ApiProduct, categories: ApiCategory[]): Product | null {
   if (product.isActive === false) return null
   const variants = orderableVariants(product)
-  if (variants.length === 0) return null
 
   const category =
     product.category ?? categories.find((item) => item.id === product.categoryId) ?? undefined
-  const inStock = variants.filter((variant) => variant.stock > 0)
-  const cheapest = Math.min(...(inStock.length ? inStock : variants).map((variant) => variant.price))
-  const first = variants[0]
-  const materialText = first.material
+  const startingPrice = parsePrice(product.startingPrice)
+  const materialText = variants[0]?.material
   const material = MATERIALS.find((item) => item === materialText?.toUpperCase())
   const colors = [...new Set(variants.map((variant) => variant.color).filter(Boolean))] as string[]
 
@@ -163,7 +160,9 @@ export function mapProduct(product: ApiProduct, categories: ApiCategory[]): Prod
     name: product.title,
     brand: 'Print It',
     category: 'ready',
-    price: cheapest,
+    // Legacy numeric field is kept for mock compatibility; live displays use startingPrice / variant price.
+    price: startingPrice ?? variants[0]?.price ?? 0,
+    startingPrice,
     rating: 0,
     reviews: 0,
     description: product.description ?? '',
@@ -195,9 +194,13 @@ export const liveProductsApi = {
     const page = Math.max(1, filters.page ?? 1)
     const limit = filters.limit ?? PARTS_PAGE_SIZE
     const search = filters.search?.trim() ?? ''
-    const categories = await listCategories()
-    // If no backend category matches the chip, show everything rather than an empty page.
-    const categoryId = categoryIdForKind(filters.kinds?.[0], categories)
+    // Category IDs come from the API; old kind links are retained for compatibility.
+    const categories = await listCategories().catch(() => {
+      if (filters.kinds?.length && !filters.categoryId) throw new Error('Categories unavailable')
+      return []
+    })
+    const categoryId = filters.categoryId || categoryIdForKind(filters.kinds?.[0], categories)
+    if (filters.kinds?.length && !categoryId) return { items: [], total: 0, page, pageSize: limit }
 
     const { data } = await apiClient.get<ApiList<ApiProduct>>('/products', {
       params: {
@@ -223,7 +226,7 @@ export const liveProductsApi = {
     try {
       const [{ data }, categories] = await Promise.all([
         apiClient.get<ApiProduct>(`/products/${id}`),
-        listCategories(),
+        listCategories().catch(() => []),
       ])
       return mapProduct(data, categories)
     } catch (error) {

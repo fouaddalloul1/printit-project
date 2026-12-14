@@ -20,6 +20,8 @@ export interface Product {
   brand: string
   category: ProductCategory
   price: number
+  /** Canonical server price in SYP major units; null means unavailable. Absent for demo products. */
+  startingPrice?: number | null
   oldPrice?: number
   rating: number
   reviews: number
@@ -69,6 +71,7 @@ export interface ProductVariant {
 export interface PartFilters {
   search?: string
   kinds?: PartKind[]
+  categoryId?: string
   /** 1-based page number. */
   page?: number
   /** Items per page (the library design shows 12 cards). */
