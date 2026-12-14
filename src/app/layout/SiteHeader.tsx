@@ -157,7 +157,7 @@ export function SiteHeader() {
         <nav className="hidden items-center lg:flex xl:gap-0.5">{navItems}</nav>
         <div className="ms-auto flex min-w-0 items-center gap-1 sm:gap-2">
           {user && <Link to={ROUTES.favorites} onClick={closeMenu} title={ar ? 'المفضلة' : 'Favorites'} aria-label={ar ? 'المفضلة' : 'Favorites'} className="hidden size-11 shrink-0 items-center justify-center rounded-lg hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:inline-flex"><Heart className="size-5" /></Link>}
-          {user && <NotificationsBell />}
+          {user && <NotificationsBell key={user.id} />}
           {cartLink}
           {isInitializing ? null : user ? accountMenu : <div className="hidden items-center gap-2 lg:flex">{settings}{loginButton}</div>}
           <button type="button" onClick={() => setMenuOpen((open) => !open)} aria-expanded={menuOpen} aria-label={menuOpen ? t.nav.closeMenu : t.nav.openMenu} className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg border bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden">{menuOpen ? <X className="size-5" /> : <Menu className="size-5" />}</button>

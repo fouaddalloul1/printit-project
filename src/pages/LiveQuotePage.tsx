@@ -1,3 +1,4 @@
+import { RequestChat } from '@/features/chat/RequestChat'
 import { useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
 import { getErrorText } from '@/api/errors'
@@ -109,6 +110,7 @@ export function LiveQuotePage() {
         </form>
       )}
       </>}
+      <RequestChat requestId={details.id} rejected={status === 'REJECTED'} />
       <Button variant="outline" render={<Link to="/orders" />}>{tr('طلباتي', 'My orders')}</Button>
     </Container>
   )

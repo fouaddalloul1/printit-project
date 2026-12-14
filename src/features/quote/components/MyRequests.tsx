@@ -1,3 +1,5 @@
+import { inboxInterval } from '@/features/realtime/policy'
+import { useRealtimeConnected } from '@/features/realtime/session'
 import { useAuthStore } from '@/features/auth'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from '@/shared/hooks/useTranslation'
@@ -10,7 +12,8 @@ export function MyRequests() {
   const { lang } = useTranslation()
   const ar = lang === 'ar'
   const owner = useAuthStore(s => s.user?.id)
-  const { data, isError, refetch } = useQuery({ queryKey: quoteKeys.requests, queryFn: liveQuoteApi.listRequests, staleTime: 0, enabled: !!owner })
+  const connected = useRealtimeConnected(owner)
+  const { data, isError, refetch } = useQuery({ queryKey: quoteKeys.requests, queryFn: liveQuoteApi.listRequests, staleTime: 0, enabled: !!owner, refetchInterval: inboxInterval(connected) })
   const labels = { SUBMITTED: ar ? 'مُقدّم' : 'Submitted', UNDER_REVIEW: ar ? 'قيد المراجعة' : 'Under review', NEEDS_INFO: ar ? 'بحاجة لمعلومات' : 'Needs information', REJECTED: ar ? 'مرفوض' : 'Rejected', QUOTED: ar ? 'تم التسعير' : 'Quoted' }
   if (isError && !data) return <section className="pi-card p-5"><p role="alert">{ar ? 'تعذر تحميل الطلبات المخصصة.' : 'Could not load custom requests.'}</p><button className="underline" onClick={() => void refetch()}>{ar ? 'إعادة المحاولة' : 'Retry'}</button></section>
   if (!data?.length) return null

@@ -1,9 +1,16 @@
 import { useState } from 'react'
-import { Bell, Package, Truck, X } from 'lucide-react'
+import { useRealtimeConnected } from '@/features/realtime/session'
+import { useNavigate } from 'react-router'
+import { useQueryClient } from '@tanstack/react-query'
+import { quoteKeys } from '@/features/quote/api/queryKeys'
+import { orderKeys } from '@/features/orders/api/queryKeys'
+import type { AppNotification } from '../types/notification.types'
+import { Bell, CreditCard, FileText, Package, Truck, X } from 'lucide-react'
 import { useAuthStore } from '@/features/auth'
 import { useTranslation } from '@/shared/hooks/useTranslation'
 import { cn } from '@/shared/lib/utils'
 import { formatOrderNumber } from '@/features/orders/lib/orderNumber'
+import { notificationKind, notificationTarget } from '../lib/target'
 import { useNotifications } from '../hooks/useNotifications'
 
 function timeAgo(value: string, lang: string) {
@@ -23,26 +30,54 @@ function timeAgo(value: string, lang: string) {
 }
 
 export function NotificationsBell() {
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const user = useAuthStore((state) => state.user)
   const { lang } = useTranslation()
+  const connected = useRealtimeConnected(user?.id)
   const isArabic = lang === 'ar'
   const [open, setOpen] = useState(false)
-  const { list, unread, markRead, markAllRead } = useNotifications(Boolean(user))
+  const [page, setPage] = useState(1)
+  const { list, unread, markRead, markAllRead } = useNotifications(Boolean(user), page)
   if (!user) return null
 
   const notifications = list.data?.data ?? []
-  const count = unread.data ?? notifications.filter((item) => !item.readAt).length
+  const count = unread.data ?? 0
+  const totalPages = Math.max(page, Math.ceil((list.data?.pagination.total ?? 0) / 20))
   const labels = isArabic
     ? { title: 'الإشعارات', all: 'قراءة الكل', empty: 'لا توجد إشعارات حالياً', loading: 'جارٍ تحميل الإشعارات...', error: 'تعذر تحميل الإشعارات', order: 'طلب', close: 'إغلاق الإشعارات' }
     : { title: 'Notifications', all: 'Mark all read', empty: 'You are all caught up', loading: 'Loading notifications...', error: 'Could not load notifications', order: 'Order', close: 'Close notifications' }
 
+  function openNotification(item: AppNotification) {
+    if (!user || useAuthStore.getState().user?.id !== user.id) return
+    if (!item.readAt) markRead.mutate(item.id)
+    const target = notificationTarget(item)
+    if (!target) return
+    // Refresh only the resource being opened, including when already on that page.
+    if (target.startsWith('/quote/') && item.customRequestId) {
+      void queryClient.invalidateQueries({ queryKey: quoteKeys.request(item.customRequestId) })
+      if (item.quoteId) {
+        void queryClient.invalidateQueries({ queryKey: quoteKeys.liveQuote(item.quoteId) })
+        void queryClient.invalidateQueries({ queryKey: quoteKeys.shipping(item.quoteId) })
+      }
+    } else if (target.startsWith('/track/') && item.orderId) {
+      void queryClient.invalidateQueries({ queryKey: orderKeys.detail(item.orderId) })
+      void queryClient.invalidateQueries({ queryKey: orderKeys.tracking(item.orderId) })
+    } else if (target === '/orders') {
+      void queryClient.invalidateQueries({ queryKey: orderKeys.all })
+      void queryClient.invalidateQueries({ queryKey: quoteKeys.requests })
+    }
+    setOpen(false)
+    navigate(target)
+  }
+
   return (
-    <div className="relative">
+    <div className="shrink-0 lg:relative">
       <button
         type="button"
         aria-label={labels.title}
         aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => { if (!open) setPage(1); setOpen(value => !value) }}
         className="relative inline-flex size-11 items-center justify-center rounded-lg text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Bell className="size-5" />
@@ -56,7 +91,7 @@ export function NotificationsBell() {
       {open && (
         <>
           <button aria-label={labels.close} className="fixed inset-0 z-40 cursor-default" onClick={() => setOpen(false)} />
-          <section dir={isArabic ? 'rtl' : 'ltr'} aria-label={labels.title} className="absolute end-0 top-[calc(100%+12px)] z-50 w-[min(92vw,390px)] overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
+          <section dir={isArabic ? 'rtl' : 'ltr'} aria-label={labels.title} className="absolute end-4 top-full z-50 w-[min(calc(100vw-2rem),390px)] lg:end-0 lg:top-[calc(100%+12px)] overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
             <div className="flex items-center justify-between border-b border-border px-4 py-4">
               <div className="flex items-center gap-2">
                 <h2 className="text-base font-bold">{labels.title}</h2>
@@ -88,14 +123,14 @@ export function NotificationsBell() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => { if (!item.readAt) markRead.mutate(item.id) }}
+                  onClick={() => openNotification(item)}
                   className={cn(
                     'mb-1 flex w-full items-start gap-3 rounded-xl p-3 text-start transition-colors hover:bg-muted/80',
                     !item.readAt ? 'bg-primary/[0.07]' : 'bg-transparent',
                   )}
                 >
                   <span className="mt-0.5 flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                    {item.message.toLowerCase().includes('شحن') || item.message.toLowerCase().includes('deliver') ? <Truck className="size-5" /> : <Package className="size-5" />}
+                    {notificationKind(item.type) === 'payment' ? <CreditCard className="size-5" /> : (notificationKind(item.type) === 'request' || notificationKind(item.type) === 'quote' || (notificationKind(item.type) === 'generic' && (item.customRequestId || item.quoteId))) ? <FileText className="size-5" /> : item.message.toLowerCase().includes('شحن') || item.message.toLowerCase().includes('deliver') ? <Truck className="size-5" /> : <Package className="size-5" />}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-start justify-between gap-2">
@@ -105,15 +140,27 @@ export function NotificationsBell() {
                     <span className="mt-1 block text-xs leading-5 text-muted-foreground">{item.message}</span>
                     <span className="mt-1.5 flex items-center gap-2 text-[11px] text-muted-foreground">
                       <span>{timeAgo(item.createdAt, lang)}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{labels.order} {formatOrderNumber(item.orderId)}</span>
+                      {item.orderId && <><span aria-hidden="true">·</span><span>{labels.order} {formatOrderNumber(item.orderId)}</span></>}
+                      {notificationKind(item.type) === 'request' && <span>{isArabic ? 'طلب مخصص' : 'Custom request'}</span>}
+                      {notificationKind(item.type) === 'quote' && <span>{isArabic ? 'عرض سعر' : 'Quote'}</span>}
+                      {notificationKind(item.type) === 'payment' && <span>{isArabic ? 'دفع تجريبي' : 'Mock payment'}</span>}
                     </span>
                   </span>
                 </button>
               ))}
             </div>
+            {(page > 1 || totalPages > 1) && (
+              <div className="flex items-center justify-between border-t border-border px-4 py-2 text-xs">
+                <button type="button" className="text-primary disabled:opacity-50" disabled={page === 1} onClick={() => setPage(p => p - 1)}>{isArabic ? 'السابق' : 'Previous'}</button>
+                <span>{page} / {totalPages}</span>
+                <button type="button" className="text-primary disabled:opacity-50" disabled={list.isPending || page >= totalPages} onClick={() => setPage(p => p + 1)}>{isArabic ? 'التالي' : 'Next'}</button>
+              </div>
+            )}
+            {(markRead.isError || markAllRead.isError || unread.isError) && (
+              <p role="alert" className="px-4 py-2 text-xs text-destructive">{isArabic ? 'تعذر تحديث حالة الإشعارات.' : 'Could not update notification status.'}</p>
+            )}
             <div className="border-t border-border px-4 py-2.5 text-center text-[11px] text-muted-foreground">
-              {isArabic ? 'يتم تحديث الإشعارات تلقائياً كل 45 ثانية' : 'Notifications refresh every 45 seconds'}
+              {connected ? (isArabic ? 'تحديث لحظي مع مزامنة دورية' : 'Live updates with periodic sync') : (isArabic ? 'يتم تحديث الإشعارات تلقائياً كل 45 ثانية' : 'Notifications refresh every 45 seconds')}
             </div>
           </section>
         </>
