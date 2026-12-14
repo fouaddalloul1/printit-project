@@ -10,6 +10,9 @@ import { ImageWithFallback } from '@/shop/shared/components/ui/image-with-fallba
 import { PageSpinner } from '@/shop/shared/components/ui/spinner'
 import { useToast } from '@/shop/shared/components/ui/toast'
 import { siteContact } from '@/shop/shared/content/site'
+import { quickAddVariant } from '@/features/products/lib/pricing'
+import { FavoriteButton } from '@/features/favorites/FavoriteButton'
+import { useTranslation } from '@/shared/hooks/useTranslation'
 import { cn } from '@/shop/shared/lib/utils'
 
 const DEFAULT_COLORS = ['كحلي', 'أسود', 'رمادي']
@@ -21,12 +24,14 @@ export function ProductDetailsPage() {
 }
 
 function ProductDetails({ id }: { id: string | undefined }) {
+  const { lang } = useTranslation()
   const { data: product, isLoading } = useProduct(id)
   const add = useCartStore((state) => state.add)
   const cartCount = useCartStore(selectCartCount)
   const { toast } = useToast()
   const [qty, setQty] = useState(1)
   const [pickedColor, setPickedColor] = useState<string | null>(null)
+  const [pickedVariantId, setPickedVariantId] = useState<string | null>(null)
   const [added, setAdded] = useState(false)
   const timer = useRef<number>(0)
 
@@ -52,29 +57,29 @@ function ProductDetails({ id }: { id: string | undefined }) {
     )
   }
 
-  // Real catalog products carry `variants`; the colour picks the variant that is sold.
+  // Real catalog selections use a variant ID; demo products still use color swatches.
   const variants = product.variants ?? []
   const hasVariants = variants.length > 0
+  const isLive = product.variants !== undefined
   const colors = product.colors?.length ? product.colors : hasVariants ? [] : DEFAULT_COLORS
-  const color = colors.length ? (pickedColor && colors.includes(pickedColor) ? pickedColor : colors[0]) : ''
-  const variant = hasVariants ? (variants.find((item) => (item.color ?? '') === color) ?? variants[0]) : undefined
+  const demoColor = colors.length ? (pickedColor && colors.includes(pickedColor) ? pickedColor : colors[0]) : ''
+  const variant = hasVariants ? (variants.find((item) => item.id === pickedVariantId) ?? quickAddVariant(product) ?? variants.find((item) => item.stock > 0) ?? variants[0]) : undefined
+  const color = isLive ? variant?.color ?? '' : demoColor
   const unitPrice = variant?.price ?? product.price
-  const soldOut = variant ? variant.stock <= 0 : false
+  const soldOut = Boolean(product.isFallback) || (product.variants !== undefined ? !variant || variant.stock < qty : false)
+  const noPrice = product.isFallback || (product.variants !== undefined && !variant)
+  const shownPrice = (amount: number) => noPrice ? (lang === 'ar' ? 'غير متوفر حالياً' : 'Currently unavailable') : formatLs(amount, lang)
   const tag = product.badge ?? product.tag
 
   const handleAdd = () => {
     if (soldOut) return
-    if (product.isFallback) {
-      toast({ title: 'المتجر غير متاح حالياً', description: 'هاي نماذج للعرض فقط، جرّب بعد قليل.', variant: 'info' })
-      return
-    }
     add(
       {
         id: product.id,
         variantId: variant?.id ?? `${product.id}-${color}`,
         name: product.name,
         price: unitPrice,
-        subtitle: [color, product.material, product.subtitle].filter(Boolean).join(' · '),
+        subtitle: [color, variant?.material ?? product.material, !variant && product.subtitle].filter(Boolean).join(' · '),
         image: product.image,
       },
       qty,
@@ -86,7 +91,7 @@ function ProductDetails({ id }: { id: string | undefined }) {
   }
 
   const addLabel = soldOut ? (
-    <>غير متوفر حالياً</>
+    <>{variant && variant.stock > 0 && qty > variant.stock ? (lang === 'ar' ? 'الكمية المطلوبة غير متوفرة' : 'Requested quantity unavailable') : (lang === 'ar' ? 'غير متوفر حالياً' : 'Currently unavailable')}</>
   ) : added ? (
     <>
       <Check key="done" className="animate-check size-4" strokeWidth={3} />
@@ -120,15 +125,15 @@ function ProductDetails({ id }: { id: string | undefined }) {
                     {tag}
                   </span>
                 )}
-                <h1 className="mt-4 text-3xl leading-tight font-extrabold text-foreground sm:text-4xl">{product.name}</h1>
+                <div className="mt-4 flex items-start justify-between gap-3"><h1 className="text-3xl leading-tight font-extrabold text-foreground sm:text-4xl">{product.name}</h1><FavoriteButton product={product} /></div>
                 <p className="mt-4 text-sm leading-loose text-foreground">{product.description}</p>
               </header>
 
               <div>
-                <p className="text-3xl font-extrabold text-foreground">{formatLs(unitPrice)}</p>
+                <p className="text-3xl font-extrabold text-foreground">{shownPrice(unitPrice)}</p>
                 <p className="mt-1.5 text-xs text-foreground" aria-live="polite">
-                  {qty > 1
-                    ? `الإجمالي لـ ${new Intl.NumberFormat('en-US').format(qty)} قطع: ${formatLs(unitPrice * qty)} · التوصيل يُحتسب عند الدفع.`
+                  {noPrice ? null : qty > 1
+                    ? `الإجمالي لـ ${new Intl.NumberFormat('en-US').format(qty)} قطع: ${formatLs(unitPrice * qty, lang)} · التوصيل يُحتسب عند الدفع.`
                     : 'سعر القطعة، والتوصيل يُحتسب عند الدفع.'}
                 </p>
               </div>
@@ -145,7 +150,15 @@ function ProductDetails({ id }: { id: string | undefined }) {
               )}
 
               <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-3">
-                {colors.length > 0 && (
+                {isLive && hasVariants && (
+                  <label className="block min-w-0 text-sm font-bold text-foreground">
+                    {lang === 'ar' ? 'اختر النسخة' : 'Choose variant'}
+                    <select className="mt-2 block h-11 w-full rounded-md border border-border bg-card px-2 text-sm font-normal" value={variant?.id ?? ''} onChange={(event) => { setPickedVariantId(event.target.value); setQty(1); setAdded(false) }}>
+                      {variants.map((item) => <option key={item.id} value={item.id}>{[item.material, item.color, formatLs(item.price, lang), item.stock <= 0 ? (lang === 'ar' ? 'غير متوفر' : 'Unavailable') : ''].filter(Boolean).join(' · ')}</option>)}
+                    </select>
+                  </label>
+                )}
+                {!isLive && colors.length > 0 && (
                   <div>
                     <p className="mb-2.5 text-sm font-bold text-foreground">
                       اللون: <span className="font-normal text-foreground">{color}</span>
@@ -245,7 +258,7 @@ function ProductDetails({ id }: { id: string | undefined }) {
       <div className="animate-bar-up fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t border-border/10 bg-muted p-3 lg:hidden">
         <div className="shrink-0">
           <p className="text-xs text-foreground">السعر</p>
-          <p className="text-base font-extrabold text-foreground">{formatLs(unitPrice * qty)}</p>
+          <p className="text-base font-extrabold text-foreground">{shownPrice(unitPrice * qty)}</p>
         </div>
         <button type="button" onClick={handleAdd} disabled={soldOut} className={addButtonClass('flex-1')}>
           {addLabel}

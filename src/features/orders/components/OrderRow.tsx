@@ -1,3 +1,4 @@
+import { useTranslation } from '@/shared/hooks/useTranslation'
 import { Link } from 'react-router'
 import { formatLs } from '@/features/products'
 import { cn } from '@/shop/shared/lib/utils'
@@ -11,6 +12,7 @@ const solid = 'pi-btn pi-btn-solid btn-effect--stingray'
 
 /** One order inside the "current" or "past" card: text on the start side, actions on the opposite edge. */
 export function OrderRow({ order, className }: { order: Order; className?: string }) {
+  const ar = useTranslation().lang === 'ar'
   const status = ORDER_STATUS_META[order.status]
   const closed = isClosedOrder(order)
   const cancelled = order.status === 'cancelled'
@@ -34,15 +36,15 @@ export function OrderRow({ order, className }: { order: Order; className?: strin
         {closed ? (
           <>
             <Link to="/products" className={outline}>
-              اطلب مرة ثانية
+              {ar ? 'اطلب مرة ثانية' : 'Order again'}
             </Link>
             <Link to={`/track/${order.id}`} className={cancelled ? outline : solid}>
-              {cancelled ? 'عرض التفاصيل' : 'قيّم الطلب'}
+              {ar ? 'عرض التفاصيل' : 'View details'}
             </Link>
           </>
         ) : (
           <Link to={`/track/${order.id}`} className={order.kind === 'custom' ? solid : outline}>
-            {order.kind === 'custom' ? 'تفاصيل وتتبع' : 'عرض التفاصيل'}
+            {ar ? 'عرض التفاصيل' : 'View details'}
           </Link>
         )}
       </div>

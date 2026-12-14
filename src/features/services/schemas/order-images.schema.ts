@@ -1,10 +1,14 @@
 import { z } from 'zod'
+import { validateOrderImage } from './order-image-selection'
 import {
   ACCEPTED_PHOTO_TYPES,
   MAX_PHOTOS,
   MAX_PHOTO_SIZE_BYTES,
   MAX_PHOTO_SIZE_MB,
 } from '@/shared/config/photo-limits'
+
+export { validateOrderImage } from './order-image-selection'
+export type { ImageRejection } from './order-image-selection'
 
 /** The visible copy and every validation path read the same shared upload limits. */
 export const ORDER_IMAGE_RULES = {
@@ -15,15 +19,6 @@ export const ORDER_IMAGE_RULES = {
   acceptedMimeTypes: ACCEPTED_PHOTO_TYPES,
   acceptAttribute: ACCEPTED_PHOTO_TYPES.join(','),
 } as const
-
-export type ImageRejection = 'type' | 'size' | 'empty'
-
-export function validateOrderImage(file: File): ImageRejection | null {
-  if (!(ACCEPTED_PHOTO_TYPES as readonly string[]).includes(file.type)) return 'type'
-  if (file.size === 0) return 'empty'
-  if (file.size > MAX_PHOTO_SIZE_BYTES) return 'size'
-  return null
-}
 
 export const orderImagesSchema = z.object({
   images: z

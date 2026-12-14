@@ -1,3 +1,6 @@
+import { inboxInterval } from '@/features/realtime/policy'
+import { useAuthStore } from '@/features/auth'
+import { useRealtimeConnected } from '@/features/realtime/session'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
 import { liveOrdersApi } from '@/features/orders/api/orders.live'
@@ -8,13 +11,16 @@ import { liveQuoteApi, type ShippingAddress } from '@/features/quote/api/quote.l
 export function useLiveQuote(id: string, address: ShippingAddress) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const owner = useAuthStore(s => s.user?.id)
+  const connected = useRealtimeConnected(owner)
 
-  const request = useQuery({ queryKey: quoteKeys.request(id), queryFn: () => liveQuoteApi.getRequest(id), staleTime: 0 })
+  const request = useQuery({ queryKey: quoteKeys.request(id), queryFn: () => liveQuoteApi.getRequest(id), staleTime: 0, refetchInterval: inboxInterval(connected) })
   const quoteId = request.data?.quoteId
   const quote = useQuery({
     queryKey: quoteKeys.liveQuote(quoteId),
     queryFn: () => liveQuoteApi.getQuote(quoteId!),
     enabled: Boolean(quoteId),
+    refetchInterval: inboxInterval(connected),
   })
   const canDecide = quote.data?.status === 'SENT'
   const shipping = useQuery({

@@ -49,6 +49,9 @@ export default defineConfig(({ mode }) => {
       // Fail loudly instead of moving to another port the backend's CORS does not allow.
       strictPort: true,
       proxy: {
+        ...(env.VITE_REALTIME_ENABLED === 'true' ? {
+          '/socket.io': { ...proxyOptions, changeOrigin: false, ws: true },
+        } : {}),
         // The session cookie is SameSite=Strict: calling /api through the dev server
         // keeps the browser and the API on the same origin.
         // Product images are served from the server root (swagger: GET /media/{key}).

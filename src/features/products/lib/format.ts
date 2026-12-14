@@ -1,8 +1,9 @@
 const arabicNumber = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
 
 /** 45 ل.س – price format used on the details page design. */
-export function formatLs(value: number): string {
-  return `${arabicNumber.format(value)} ل.س`
+export function formatLs(value: number, lang: 'ar' | 'en' = 'ar'): string {
+  const amount = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(value)
+  return `${amount} ${lang === 'ar' ? 'ل.س' : 'SYP'}`
 }
 
 /** Arabic-Indic digits for small counters (quantity…). */
