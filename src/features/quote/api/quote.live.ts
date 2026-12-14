@@ -3,14 +3,8 @@ import { getApiErrorStatus } from '@/shared/lib/apiError'
 import { photoFiles } from '@/features/quote/lib/photoFiles'
 import type { QuoteDraft } from '@/features/quote/types'
 
-export interface CustomRequest {
-  id: string
-  title: string
-  status: 'SUBMITTED' | 'UNDER_REVIEW' | 'NEEDS_INFO' | 'REJECTED' | 'QUOTED'
-  reviewNote: string | null
-  rejectionReason: string | null
-  quoteId: string | null
-}
+import type { CustomRequest } from '@/features/services/types/custom-request.types'
+export type { CustomRequest } from '@/features/services/types/custom-request.types'
 
 export interface LiveQuote {
   id: string

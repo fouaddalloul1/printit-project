@@ -1,10 +1,8 @@
 import { useState, type FormEvent } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
 import { getErrorText } from '@/api/errors'
-import { resubmitCustomRequest } from '@/features/services/api/custom-request.api'
-import { MAX_PHOTOS } from '@/features/quote/config'
-import { quoteKeys } from '@/features/quote/api/queryKeys'
+import { ExistingPhoto, ResubmitForm } from '@/features/quote/components/ResubmitForm'
+import { useTranslation } from '@/shared/hooks/useTranslation'
 import { useLiveQuote } from '@/features/quote/hooks/useLiveQuote'
 import { type ShippingAddress } from '@/features/quote/api/quote.live'
 import { Container, PageHeading } from '@/shop/shared/components/layout'
@@ -20,63 +18,15 @@ const FIELDS: Array<{ name: keyof ShippingAddress; label: string; min: number }>
   { name: 'details', label: 'الشارع ورقم البناء', min: 4 },
 ]
 
-/** NEEDS_INFO: the customer completes the details and sends the request back (PATCH multipart). */
-function ResubmitForm({ id }: { id: string }) {
-  const queryClient = useQueryClient()
-  const [description, setDescription] = useState('')
-  const [photos, setPhotos] = useState<File[]>([])
-  const resubmit = useMutation({
-    mutationFn: () =>
-      resubmitCustomRequest(id, {
-        status: 'SUBMITTED',
-        description: description.trim() || undefined,
-        photos,
-      }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: quoteKeys.request(id) }),
-  })
-
-  return (
-    <form
-      className="pi-card mb-5 max-w-xl space-y-3 p-6 text-sm"
-      onSubmit={(event) => {
-        event.preventDefault()
-        resubmit.mutate()
-      }}
-    >
-      <label className="block space-y-1">
-        <span>الوصف بعد إضافة المعلومات المطلوبة (15 حرفاً على الأقل)</span>
-        <textarea
-          required
-          minLength={15}
-          maxLength={5000}
-          rows={4}
-          className="w-full rounded-md border border-border bg-card p-3"
-          value={description}
-          onChange={(event) => setDescription(event.target.value)}
-        />
-      </label>
-      <label className="block space-y-1">
-        <span>صور إضافية (اختياري، المجموع {MAX_PHOTOS} كحد أقصى)</span>
-        <input
-          type="file"
-          multiple
-          accept="image/jpeg,image/png,image/webp"
-          onChange={(event) => setPhotos(Array.from(event.target.files ?? []))}
-        />
-      </label>
-      {resubmit.isError && <p className="text-destructive" role="alert">{getErrorText(resubmit.error)}</p>}
-      <Button type="submit" disabled={resubmit.isPending}>إعادة إرسال الطلب</Button>
-    </form>
-  )
-}
-
 /** A custom request and its quote, from the real backend. The id is the request id. */
 export function LiveQuotePage() {
+  const { lang } = useTranslation()
+  const ar = lang === 'ar'
   const { id = '' } = useParams<{ id: string }>()
   const [address, setAddress] = useState<ShippingAddress>({ recipientName: '', phone: '', city: '', details: '' })
   const { request, quote, canDecide, shipping, accept, decline } = useLiveQuote(id, address)
 
-  if (request.isLoading || quote.isLoading) {
+  if (request.isLoading) {
     return (
       <Container className="py-16">
         <PageSpinner />
@@ -87,26 +37,17 @@ export function LiveQuotePage() {
   if (!request.data) {
     return (
       <Container className="pt-10 pb-16">
-        <PageHeading title="ما لقينا هذا العرض." description="تأكد من الرابط، أو ابدأ طلباً جديداً." />
-        <Button render={<Link to="/login" />}>تسجيل الدخول</Button>
+        <PageHeading title={ar ? 'تعذر تحميل الطلب.' : 'Could not load request.'} description={ar ? 'تأكد من الرابط أو أعد المحاولة.' : 'Check the link or retry.'} />
+        <div className="flex gap-2"><Button onClick={() => void request.refetch()}>{ar ? 'إعادة المحاولة' : 'Retry'}</Button><Button variant="outline" render={<Link to="/orders" />}>{ar ? 'طلباتي' : 'My orders'}</Button></div>
       </Container>
     )
   }
 
   const data = quote.data
-  if (!data) {
-    const { status, reviewNote, rejectionReason } = request.data
-    return (
-      <Container className="pt-10 pb-16">
-        <PageHeading
-          title={status === 'REJECTED' ? 'تعذّر تنفيذ الطلب' : 'طلبك قيد المراجعة'}
-          description={rejectionReason ?? reviewNote ?? 'سيظهر عرض السعر هنا عند تجهيزه.'}
-        />
-        {status === 'NEEDS_INFO' && <ResubmitForm id={id} />}
-        <Button render={<Link to="/orders" />}>طلباتي</Button>
-      </Container>
-    )
-  }
+  const details = request.data
+  const { status, reviewNote, rejectionReason } = details
+  const tr = (a: string, e: string) => ar ? a : e
+  const labels = { SUBMITTED: tr('مُقدّم', 'Submitted'), UNDER_REVIEW: tr('قيد المراجعة', 'Under review'), NEEDS_INFO: tr('بحاجة لمعلومات إضافية', 'Needs information'), REJECTED: tr('مرفوض', 'Rejected'), QUOTED: tr('تم التسعير', 'Quoted') }
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -115,7 +56,21 @@ export function LiveQuotePage() {
 
   return (
     <Container className="pt-10 pb-16 sm:pt-14">
-      <PageHeading title="عرض السعر جاهز." description={request.data.title} />
+      <PageHeading title={details.title} description={labels[status] ?? status} />
+      <section className="pi-card mb-5 max-w-xl space-y-3 p-6 text-sm">
+        <h2 className="font-bold">{tr('تفاصيل الطلب', 'Request details')}</h2>
+        <p dir="auto" className="whitespace-pre-wrap break-words">{details.description}</p>
+        <p>{tr('الكمية', 'Quantity')}: {details.quantity}</p>
+        {(details.preferredMaterial || details.preferredColor) && <p>{tr('الخامة / اللون المفضل', 'Preferred material / color')}: {[details.preferredMaterial, details.preferredColor].filter(Boolean).join(' / ')}</p>}
+        {details.measurements && <div><h3 className="font-semibold">{tr('القياسات (مم)', 'Measurements (mm)')}</h3>{([['lengthMm', tr('الطول', 'Length')], ['widthMm', tr('العرض', 'Width')], ['heightMm', tr('الارتفاع', 'Height')], ['thicknessMm', tr('السماكة', 'Thickness')], ['holeDiameterMm', tr('قطر الفتحة', 'Hole diameter')]] as const).map(([field, label]) => details.measurements?.[field] != null && <p key={field}>{label}: {details.measurements[field]}</p>)}{details.measurements.notes && <p className="whitespace-pre-wrap">{details.measurements.notes}</p>}</div>}
+        {(reviewNote || rejectionReason) && <p className="whitespace-pre-wrap" role="status">{tr('ملاحظات المراجعة', 'Review notes')}: {rejectionReason || reviewNote}</p>}
+        {status !== 'NEEDS_INFO' && details.attachments.length > 0 && <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{details.attachments.map(a => <ExistingPhoto key={a.id} requestId={details.id} attachment={a} failed={tr('تعذر عرض الصورة، أعد المحاولة', 'Image failed, retry')} />)}</div>}
+      </section>
+      {request.isError && <p role="alert" className="mb-3 text-destructive">{tr('تعذر تحديث حالة الطلب.', 'Could not refresh request status.')} <button type="button" className="underline" onClick={() => void request.refetch()}>{tr('إعادة المحاولة', 'Retry')}</button></p>}
+      {status === 'NEEDS_INFO' && <ResubmitForm key={details.id} request={details} />}
+      {quote.isLoading && <p>{tr('جارٍ تحميل عرض السعر…', 'Loading quote…')}</p>}
+      {quote.isError && <p role="alert">{tr('تعذر تحميل عرض السعر.', 'Could not load quote.')} <button type="button" className="underline" onClick={() => void quote.refetch()}>{tr('إعادة المحاولة', 'Retry')}</button></p>}
+      {data && <>
 
       <section className="pi-card max-w-xl space-y-3 p-6 text-sm">
         <p className="flex justify-between"><span>سعر القطعة</span><b>{formatLs(Number(data.unitPrice))}</b></p>
@@ -131,7 +86,7 @@ export function LiveQuotePage() {
         {data.status === 'ACCEPTED' && <Link to="/orders" className="underline">متابعة الطلب من طلباتي</Link>}
       </section>
 
-      {canDecide && (
+      {status === 'QUOTED' && canDecide && !quote.isError && !request.isError && (
         <form onSubmit={submit} className="pi-card mt-5 max-w-xl space-y-3 p-6">
           {FIELDS.map((field) => (
             <label key={field.name} className="block space-y-1 text-sm">
@@ -153,6 +108,8 @@ export function LiveQuotePage() {
           </div>
         </form>
       )}
+      </>}
+      <Button variant="outline" render={<Link to="/orders" />}>{tr('طلباتي', 'My orders')}</Button>
     </Container>
   )
 }

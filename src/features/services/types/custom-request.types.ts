@@ -35,6 +35,8 @@ export interface CustomRequest {
   description: string;
   quantity: number;
   measurements: Measurements | null;
+  preferredMaterial?: string | null;
+  preferredColor?: string | null;
   status: CustomRequestStatus;
   reviewNote: string | null;
   rejectionReason: string | null;
